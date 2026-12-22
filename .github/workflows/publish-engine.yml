@@ -113,3 +113,21 @@ jobs:
           if git diff --cached --quiet; then echo 'degisiklik yok'; exit 0; fi
           git commit -m "engine(${{ steps.ch.outputs.name }}): ${{ steps.dl.outputs.tag }}"
           git push
+
+      # Eski motorlar birikmesin: ayni kanaldan guncel motor + bir onceki kalir, gerisi etiketiyle
+      # silinir. Uygulama yalniz manifestteki adresi indiriyor. Manifest yazildiktan SONRA calisir
+      # ki yayindaki adres hic bosa dusmesin. Yalniz "engine-<kanal>-" onekine bakar: APK (v*) ve
+      # models-whisper-* yayinlarina dokunmaz. Silme hatasi motor yayinini basarisiz saymaz.
+      - name: Eski motorlari temizle (son 2 kalir)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PREFIX="engine-${{ steps.ch.outputs.name }}-"
+          CURRENT="${PREFIX}${{ steps.dl.outputs.tag }}"
+          gh release list --limit 200 --json tagName --jq '.[].tagName' > tags.txt
+          { grep "^${PREFIX}" tags.txt || true; } | sort -r | { grep -vxF "$CURRENT" || true; } | tail -n +2 > eski.txt
+          while read -r T; do
+            echo "siliniyor: $T"
+            gh release delete "$T" --yes --cleanup-tag < /dev/null || echo "::warning::silinemedi: $T"
+          done < eski.txt
